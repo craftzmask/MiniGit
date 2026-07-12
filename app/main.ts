@@ -1,5 +1,6 @@
 import * as fs from "fs";
 import zlib from "node:zlib";
+import { createHash } from "crypto";
 
 const args = process.argv.slice(2);
 const command = args[0];
@@ -23,8 +24,36 @@ switch (command) {
       const nullIndex = blob.indexOf("\0");
       const content = blob.subarray(nullIndex + 1).toString("utf8");
       process.stdout.write(content);
-    } catch (err) {
-      console.error("An error occurred:", err);
+    } catch (error) {
+      console.error("An error occurred:", error);
+      process.exitCode = 1;
+    }
+    break;
+  case "hash-object":
+    try {
+      const isWrittenFlagged = args[1] === "-w";
+      const filename = isWrittenFlagged ? args[2] : args[1];
+
+      const content = fs.readFileSync(filename, "utf8");
+      const blobContent = `blob ${content.length}\0${content}`;
+      const shaComputed = createHash("sha1").update(blobContent).digest("hex");
+
+      if (isWrittenFlagged) {
+        const dir = shaComputed.slice(0, 2);
+        const name = shaComputed.slice(2);
+        const baseDir = `.git/objects/${dir}`;
+
+        if (!fs.existsSync(baseDir)) {
+          fs.mkdirSync(baseDir, { recursive: true });
+        }
+
+        const hashedContent = zlib.deflateSync(blobContent);
+        fs.writeFileSync(`${baseDir}/${name}`, hashedContent);
+      }
+
+      process.stdout.write(shaComputed);
+    } catch (error) {
+      console.error("An error occurred:", error);
       process.exitCode = 1;
     }
     break;
